@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hệ Mặt Trời 3D</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; color:#e2e8f0; font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden; }
+#wrap { width:100vw; height:100vh; position:relative; }
+canvas { display:block; width:100%; height:100%; }
+.ui { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:10; }
+.ui > * { pointer-events:auto; }
+
+/* Góc trái trên: Toggle + Reset */
+.top-left { position:absolute; top:12px; left:14px; background:rgba(15,23,42,0.9); backdrop-filter:blur(10px); padding:10px 14px; border-radius:12px; border:1px solid rgba(148,163,184,0.2); display:flex; flex-direction:column; gap:8px; }
+.tog-row { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.tog-row label { font-size:12px; color:#94a3b8; display:flex; align-items:center; gap:5px; cursor:pointer; }
+.tog-row input { accent-color:#38bdf8; cursor:pointer; }
+.rst { background:rgba(30,41,59,0.8); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:4px 12px; border-radius:8px; font-size:12px; cursor:pointer; transition:all 0.2s; align-self:flex-start; }
+.rst:hover { background:rgba(56,189,248,0.2); border-color:#38bdf8; }
+
+/* Controls góc trái dưới */
+.ctrl { position:absolute; bottom:14px; left:14px; background:rgba(15,23,42,0.9); backdrop-filter:blur(10px); padding:10px 14px; border-radius:12px; border:1px solid rgba(148,163,184,0.2); display:flex; flex-direction:column; gap:8px; min-width:210px; }
+.ctrl-row { display:flex; align-items:center; gap:8px; }
+.ctrl-row label { font-size:11px; color:#94a3b8; min-width:55px; }
+.val-box { display:flex; align-items:center; gap:6px; }
+.val-box button { width:26px; height:26px; background:rgba(30,41,59,0.8); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; border-radius:6px; font-size:14px; cursor:pointer; transition:all 0.15s; display:flex; align-items:center; justify-content:center; }
+.val-box button:hover { background:rgba(56,189,248,0.2); border-color:#38bdf8; }
+.val-box button:active { transform:scale(0.92); }
+.val-box span { font-size:12px; color:#e2e8f0; min-width:36px; text-align:center; font-variant-numeric:tabular-nums; }
+.btn-g { display:flex; gap:5px; }
+.btn { background:rgba(30,41,59,0.8); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:4px 10px; border-radius:7px; font-size:11px; cursor:pointer; transition:all 0.2s; }
+.btn:hover { background:rgba(56,189,248,0.2); border-color:#38bdf8; }
+.btn.on { background:rgba(56,189,248,0.25); border-color:#38bdf8; color:#38bdf8; }
+
+/* Info panel góc phải trên */
+.info { position:absolute; top:12px; right:14px; background:rgba(15,23,42,0.94); backdrop-filter:blur(14px); padding:14px; border-radius:12px; border:1px solid rgba(148,163,184,0.2); min-width:260px; max-width:310px; opacity:0; transform:translateX(20px); transition:all 0.3s ease; pointer-events:none; max-height:78vh; overflow-y:auto; }
+.info.show { opacity:1; transform:translateX(0); pointer-events:auto; }
+.info .t { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.info .dot { width:16px; height:16px; border-radius:50%; flex-shrink:0; }
+.info h3 { margin:0; font-size:15px; font-weight:600; color:#f8fafc; }
+.info .d { font-size:12px; line-height:1.7; color:#94a3b8; }
+.info .d strong { color:#e2e8f0; font-weight:500; }
+
+/* Legend panel + toggle */
+.leg-wrap { position:absolute; bottom:14px; right:14px; display:flex; align-items:flex-end; pointer-events:none; }
+.leg-wrap > * { pointer-events:auto; }
+.leg-toggle { width:32px; height:48px; background:rgba(15,23,42,0.9); backdrop-filter:blur(10px); border:1px solid rgba(148,163,184,0.2); border-right:none; border-radius:10px 0 0 10px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px; color:#94a3b8; transition:all 0.2s; }
+.leg-toggle:hover { color:#e2e8f0; background:rgba(30,41,59,0.95); }
+.leg { background:rgba(15,23,42,0.9); backdrop-filter:blur(10px); padding:10px 12px; border-radius:0 12px 12px 0; border:1px solid rgba(148,163,184,0.2); max-height:320px; overflow-y:auto; width:220px; transform:translateX(0); transition:transform 0.3s ease, opacity 0.3s ease; }
+.leg.closed { transform:translateX(100%); opacity:0; pointer-events:none; }
+.leg h4 { font-size:10px; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; font-weight:600; }
+.leg-i { display:flex; align-items:center; gap:8px; padding:3px 6px; border-radius:6px; cursor:pointer; font-size:12px; color:#e2e8f0; transition:background 0.2s; }
+.leg-i:hover { background:rgba(148,163,184,0.15); }
+.leg-d { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-thumb { background:rgba(148,163,184,0.3); border-radius:4px; }
+
+@media(max-width:768px){
+  .top-left { padding:8px 10px; }
+  .tog-row { gap:10px; }
+  .tog-row label { font-size:11px; }
+  .ctrl { min-width:160px; padding:8px 12px; }
+  .leg { width:180px; max-height:220px; padding:8px 10px; }
+  .info { min-width:200px; max-width:250px; padding:12px; }
+}
+</style>
+<base target="_blank">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cvs"></canvas>
+  <div class="ui">
+    <!-- Góc trái trên -->
+    <div class="top-left">
+      <div class="tog-row">
+        <label><input type="checkbox" id="chk-zod" checked> 12 Cung Hoàng Đạo</label>
+        <label><input type="checkbox" id="chk-lun" checked> Nhị Thập Bát Tú</label>
+      </div>
+      <button class="rst" id="btn-rst">↺ Reset</button>
+    </div>
+
+    <!-- Controls góc trái dưới -->
+    <div class="ctrl">
+      <div class="ctrl-row">
+        <label>Tốc độ</label>
+        <div class="val-box">
+          <button id="btn-spd-dn">−</button>
+          <span id="lbl-spd">1.0x</span>
+          <button id="btn-spd-up">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <label>Zoom</label>
+        <div class="val-box">
+          <button id="btn-zoom-dn">−</button>
+          <span id="lbl-zoom">1.0x</span>
+          <button id="btn-zoom-up">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <label>Góc nhìn</label>
+        <div class="btn-g">
+          <button class="btn on" id="btn-3d">3D</button>
+          <button class="btn" id="btn-top">Từ trên</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Info panel -->
+    <div class="info" id="pan-info">
+      <div class="t"><div class="dot" id="info-dot" style="background:#fbbf24;"></div><h3 id="info-name">Mặt Trời</h3></div>
+      <div class="d" id="info-det"></div>
+    </div>
+
+    <!-- Legend panel -->
+    <div class="leg-wrap">
+      <div class="leg-toggle" id="leg-toggle">◀</div>
+      <div class="leg closed" id="leg-panel">
+        <h4>Danh sách thiên thể</h4>
+        <div id="leg-box"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const cvs = document.getElementById('cvs');
+  const ctx = cvs.getContext('2d');
+  const wrap = document.getElementById('wrap');
+  const infoPan = document.getElementById('pan-info');
+  const legPanel = document.getElementById('leg-panel');
+  const legToggle = document.getElementById('leg-toggle');
+
+  let cam = { rx:0.6, ry:0.3, zm:1, trx:0.6, try:0.3, tzm:1, mode3d:true };
+  let drag = false, ds = {x:0,y:0}, rs = {x:0,y:0};
+  let spd = 1, t = 0, sel = null;
+  let showZ = true, showL = true;
+  let W, H, CX, CY;
+
+  const sun = {
+    name:'Mặt Trời', color:'#fbbf24', r:28,
+    info:[['Loại','Sao chính dãy G2V'],['Bán kính','696,340 km'],['Nhiệt độ bề mặt','~5,500°C'],['Nhiệt độ lõi','~15 triệu°C'],['Tuổi','~4.6 tỷ năm'],['Khối lượng','~1.989 × 10³⁰ kg'],['Thể tích','~1.41 × 10¹⁸ km³'],['Ánh sáng đến Trái Đất','~8 phút 20 giây']],
+    desc:'Ngôi sao ở trung tâm Hệ Mặt Trời, chiếm 99.86% khối lượng toàn hệ.'
+  };
+
+  const planets = [
+    { name:'Sao Thủy', color:'#9ca3af', r:4, orb:60, spd:4.1, info:[['Loại','Hành tinh đá'],['Bán kính','2,439 km'],['K/cách từ Mặt Trời','58 triệu km'],['K/cách từ Trái Đất','77-222 triệu km'],['Chu kỳ','88 ngày'],['Nhiệt độ','-173 đến 427°C'],['Vệ tinh','0'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','3.285 × 10²³ kg']], desc:'Hành tinh nhỏ nhất, gần Mặt Trời nhất. Không có khí quyển đáng kể.' },
+    { name:'Sao Kim', color:'#fbbf24', r:6, orb:90, spd:1.6, info:[['Loại','Hành tinh đá'],['Bán kính','6,051 km'],['K/cách từ Mặt Trời','108 triệu km'],['K/cách từ Trái Đất','38-261 triệu km'],['Chu kỳ','225 ngày'],['Nhiệt độ','462°C'],['Vệ tinh','0'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','4.867 × 10²⁴ kg']], desc:'Hành tinh nóng nhất Hệ Mặt Trời do hiệu ứng nhà kính. Quay ngược chiều.' },
+    { name:'Trái Đất', color:'#3b82f6', r:6.5, orb:130, spd:1.0, info:[['Loại','Hành tinh đá'],['Bán kính','6,371 km'],['K/cách từ Mặt Trời','150 triệu km'],['Chu kỳ','365.25 ngày'],['Nhiệt độ','-88 đến 58°C'],['Vệ tinh','1 (Mặt Trăng)'],['Tuổi','~4.54 tỷ năm'],['Khối lượng','5.972 × 10²⁴ kg']], desc:'Hành tinh duy nhất có sự sống. 71% bề mặt là nước.' },
+    { name:'Sao Hỏa', color:'#ef4444', r:5, orb:170, spd:0.53, info:[['Loại','Hành tinh đá'],['Bán kính','3,389 km'],['K/cách từ Mặt Trời','228 triệu km'],['K/cách từ Trái Đất','54-401 triệu km'],['Chu kỳ','687 ngày'],['Nhiệt độ','-153 đến 20°C'],['Vệ tinh','2'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','6.417 × 10²³ kg']], desc:'Hành tinh đỏ. Có Olympus Mons - núi lửa cao nhất Hệ Mặt Trời.' },
+    { name:'Sao Mộc', color:'#d97706', r:15, orb:240, spd:0.084, info:[['Loại','Hành tinh khí khổng lồ'],['Bán kính','69,911 km'],['K/cách từ Mặt Trời','778 triệu km'],['K/cách từ Trái Đất','365-601 triệu km'],['Chu kỳ','11.9 năm'],['Nhiệt độ','-108°C'],['Vệ tinh','95'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','1.898 × 10²⁷ kg']], desc:'Hành tinh lớn nhất. Có Vết Đỏ Lớn - cơn bão tồn tại hàng thế kỷ.' },
+    { name:'Sao Thổ', color:'#fcd34d', r:12, orb:310, spd:0.034, ring:true, info:[['Loại','Hành tinh khí khổng lồ'],['Bán kính','58,232 km'],['K/cách từ Mặt Trời','1.4 tỷ km'],['K/cách từ Trái Đất','1.2-1.7 tỷ km'],['Chu kỳ','29.5 năm'],['Nhiệt độ','-139°C'],['Vệ tinh','146'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','5.683 × 10²⁶ kg']], desc:'Nổi tiếng với hệ vành đai đẹp nhất. Mật độ thấp đến mức có thể nổi trên nước!' },
+    { name:'Sao Thiên Vương', color:'#22d3ee', r:9, orb:370, spd:0.012, info:[['Loại','Hành tinh khí khổng lồ băng'],['Bán kính','25,362 km'],['K/cách từ Mặt Trời','2.9 tỷ km'],['K/cách từ Trái Đất','2.6-3.1 tỷ km'],['Chu kỳ','84 năm'],['Nhiệt độ','-197°C'],['Vệ tinh','27'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','8.681 × 10²⁵ kg']], desc:'Nghiêng 98° so với quỹ đạo - quay "nằm ngửa". Màu xanh do mêtan.' },
+    { name:'Sao Hải Vương', color:'#3b82f6', r:9, orb:420, spd:0.006, info:[['Loại','Hành tinh khí khổng lồ băng'],['Bán kính','24,622 km'],['K/cách từ Mặt Trời','4.5 tỷ km'],['K/cách từ Trái Đất','4.3-4.7 tỷ km'],['Chu kỳ','165 năm'],['Nhiệt độ','-201°C'],['Vệ tinh','14'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','1.024 × 10²⁶ kg']], desc:'Hành tinh xa nhất. Gió mạnh nhất Hệ Mặt Trời - lên đến 2,100 km/h.' }
+  ];
+
+  const moon = { name:'Mặt Trăng', color:'#cbd5e1', r:2.5, orb:20, spd:13.2, info:[['Loại','Vệ tinh tự nhiên'],['Bán kính','1,737 km'],['K/cách từ Trái Đất','384,400 km'],['Chu kỳ quỹ đạo','27.3 ngày'],['Nhiệt độ','-173 đến 127°C'],['Tuổi','~4.5 tỷ năm'],['Khối lượng','7.342 × 10²² kg']], desc:'Vệ tinh duy nhất của Trái Đất. Ảnh hưởng đến thủy triều, ổn định trục quay.' };
+
+  const zod = [
+    {name:'Bạch Dương',s:'♈',c:'#ef4444',a:0, dt:'21/3 - 19/4', el:'Lửa', q:'Cardinal', ruler:'Sao Hỏa', tr:'Năng động, can đảm, bốc đồng', dsc:'Cung đầu tiên Hoàng Đạo. Tiên phong, nhiệt huyết.'},
+    {name:'Kim Ngưu',s:'♉',c:'#22c55e',a:30, dt:'20/4 - 20/5', el:'Đất', q:'Fixed', ruler:'Sao Kim', tr:'Đáng tin, thực tế, yêu cái đẹp', dsc:'Yêu thích sự ổn định, an toàn về vật chất.'},
+    {name:'Song Tử',s:'♊',c:'#eab308',a:60, dt:'21/5 - 20/6', el:'Khí', q:'Mutable', ruler:'Sao Thủy', tr:'Tò mò, nhanh trí, đa năng', dsc:'Tư duy nhanh nhạy, yêu thích học hỏi.'},
+    {name:'Cự Giải',s:'♋',c:'#94a3b8',a:90, dt:'21/6 - 22/7', el:'Nước', q:'Cardinal', ruler:'Mặt Trăng', tr:'Trung thành, tình cảm, nhạy cảm', dsc:'Coi trọng gia đình và cảm xúc.'},
+    {name:'Sư Tử',s:'♌',c:'#f59e0b',a:120, dt:'23/7 - 22/8', el:'Lửa', q:'Fixed', ruler:'Mặt Trời', tr:'Sáng tạo, hào phóng, tự tin', dsc:'Sinh ra để làm ngôi sao, khí chất hoàng gia.'},
+    {name:'Xử Nữ',s:'♍',c:'#84cc16',a:150, dt:'23/8 - 22/9', el:'Đất', q:'Mutable', ruler:'Sao Thủy', tr:'Phân tích, chăm chỉ, tỉ mỉ', dsc:'Người cầu toàn, chú ý đến từng chi tiết.'},
+    {name:'Thiên Bình',s:'♎',c:'#f43f5e',a:180, dt:'23/9 - 22/10', el:'Khí', q:'Cardinal', ruler:'Sao Kim', tr:'Công bằng, lãng mạn, thân thiện', dsc:'Cần sự cân bằng và hài hòa.'},
+    {name:'Bọ Cạp',s:'♏',c:'#a855f7',a:210, dt:'23/10 - 21/11', el:'Nước', q:'Fixed', ruler:'Sao Hỏa', tr:'Đam mê, bí ẩn, sâu sắc', dsc:'Cảm nhận sâu sắc, trung thành tuyệt đối.'},
+    {name:'Nhân Mã',s:'♐',c:'#3b82f6',a:240, dt:'22/11 - 21/12', el:'Lửa', q:'Mutable', ruler:'Sao Mộc', tr:'Phiêu lưu, thẳng thắn, lạc quan', dsc:'Nhà thám hiểm Hoàng Đạo, yêu tự do.'},
+    {name:'Ma Kết',s:'♑',c:'#64748b',a:270, dt:'22/12 - 19/1', el:'Đất', q:'Cardinal', ruler:'Sao Thổ', tr:'Tham vọng, kỷ luật, thực tế', dsc:'Làm việc chăm chỉ nhất, kiên trì theo đuổi mục tiêu.'},
+    {name:'Bảo Bình',s:'♒',c:'#06b6d4',a:300, dt:'20/1 - 18/2', el:'Khí', q:'Fixed', ruler:'Sao Thiên Vương', tr:'Độc lập, lý trí, cách tân', dsc:'Kẻ nổi loạn có lý trí, hướng đến tương lai.'},
+    {name:'Song Ngư',s:'♓',c:'#10b981',a:330, dt:'19/2 - 20/3', el:'Nước', q:'Mutable', ruler:'Sao Hải Vương', tr:'Nghệ thuật, đồng cảm, trực giác', dsc:'Sống trong thế giới cảm xúc, lòng trắc ẩn sâu sắc.'}
+  ];
+
+  const lun = [
+    {n:'Giác',g:'Thanh Long',c:'#4ade80',a:12, mn:'Sừng rồng - Vạn vật bắt đầu sinh', st:'Spica (α Virginis)'},
+    {n:'Cang',g:'Thanh Long',c:'#4ade80',a:25, mn:'Cổ họng rồng - Định tông miếu', st:'ι, κ, λ Virginis'},
+    {n:'Đê',g:'Thanh Long',c:'#4ade80',a:38, mn:'Móng vuốt rồng - Đất đai, canh tác', st:'α, β, γ Librae'},
+    {n:'Phòng',g:'Thanh Long',c:'#4ade80',a:52, mn:'Bụng rồng - Nơi ở, cung điện', st:'π, ρ, σ Scorpii'},
+    {n:'Tâm',g:'Thanh Long',c:'#4ade80',a:65, mn:'Tim rồng - Trung tâm, quyết đoán', st:'α Scorpii (Antares)'},
+    {n:'Vĩ',g:'Thanh Long',c:'#4ade80',a:78, mn:'Đuôi rồng - Kết thúc, thu hoạch', st:'μ, ζ, η Scorpii'},
+    {n:'Cơ',g:'Thanh Long',c:'#4ade80',a:92, mn:'Cái chổi rồng - Dọn dẹp, chuẩn bị', st:'γ, δ, ε Sagittarii'},
+    {n:'Đẩu',g:'Huyền Vũ',c:'#60a5fa',a:105, mn:'Cái đấu - Đong đo, cân nhắc', st:'φ Sagittarii'},
+    {n:'Ngưu',g:'Huyền Vũ',c:'#60a5fa',a:118, mn:'Con trâu - Sức mạnh, cần cù', st:'β Capricorni'},
+    {n:'Nữ',g:'Huyền Vũ',c:'#60a5fa',a:132, mn:'Cô gái - Dệt vải, nữ công', st:'ε Aquarii'},
+    {n:'Hư',g:'Huyền Vũ',c:'#60a5fa',a:145, mn:'Trống rỗng - Nghỉ ngơi, chờ đợi', st:'β Aquarii'},
+    {n:'Nguy',g:'Huyền Vũ',c:'#60a5fa',a:158, mn:'Nguy hiểm - Cảnh giác, thận trọng', st:'α Aquarii'},
+    {n:'Thất',g:'Huyền Vũ',c:'#60a5fa',a:172, mn:'Căn nhà - Nơi ở, gia đình', st:'α Pegasi'},
+    {n:'Bích',g:'Huyền Vũ',c:'#60a5fa',a:185, mn:'Bức tường - Bảo vệ, phòng thủ', st:'γ Pegasi'},
+    {n:'Khuê',g:'Bạch Hổ',c:'#e2e8f0',a:198, mn:'Đùi hổ - Văn chương, học vấn', st:'η Andromedae'},
+    {n:'Lâu',g:'Bạch Hổ',c:'#e2e8f0',a:212, mn:'Chuồng gia súc - Nuôi dưỡng', st:'β Arietis'},
+    {n:'Vị',g:'Bạch Hổ',c:'#e2e8f0',a:225, mn:'Dạ dày - Tiêu hóa, nuôi sống', st:'35 Arietis'},
+    {n:'Mão',g:'Bạch Hổ',c:'#e2e8f0',a:238, mn:'Bộ lông - Sắc đẹp, trang phục', st:'17 Tauri (Pleiades)'},
+    {n:'Tất',g:'Bạch Hổ',c:'#e2e8f0',a:252, mn:'Cái lưới - Săn bắn, thu thập', st:'ε Tauri'},
+    {n:'Chủy',g:'Bạch Hổ',c:'#e2e8f0',a:265, mn:'Mỏ chim - Truyền tin, báo hiệu', st:'λ Orionis'},
+    {n:'Sâm',g:'Bạch Hổ',c:'#e2e8f0',a:278, mn:'Ba ngôi sao - Quân đội', st:'ζ Orionis'},
+    {n:'Tỉnh',g:'Chu Tước',c:'#fb923c',a:292, mn:'Giếng nước - Nguồn sống', st:'μ Geminorum'},
+    {n:'Quỷ',g:'Chu Tước',c:'#fb923c',a:305, mn:'Bóng ma - Tâm linh, cõi âm', st:'θ Cancri'},
+    {n:'Liễu',g:'Chu Tước',c:'#fb923c',a:318, mn:'Cây liễu - Mềm mại, uyển chuyển', st:'δ Hydrae'},
+    {n:'Tinh',g:'Chu Tước',c:'#fb923c',a:332, mn:'Ngôi sao - Sáng suốt, chỉ đường', st:'α Hydrae (Alphard)'},
+    {n:'Trương',g:'Chu Tước',c:'#fb923c',a:345, mn:'Cái cung - Mở rộng, phát triển', st:'υ¹ Hydrae'},
+    {n:'Dực',g:'Chu Tước',c:'#fb923c',a:358, mn:'Cánh chim - Bay cao, tự do', st:'α Crateris'},
+    {n:'Chẩn',g:'Chu Tước',c:'#fb923c',a:8, mn:'Xe ngựa - Di chuyển, giao thông', st:'γ Corvi'}
+  ];
+
+  function proj(x,y,z){
+    if(!cam.mode3d)return{x:CX+x*cam.zm,y:CY+z*cam.zm,sc:cam.zm,ok:true};
+    const cx=Math.cos(cam.rx),sx=Math.sin(cam.rx),cy=Math.cos(cam.ry),sy=Math.sin(cam.ry);
+    let x1=x*cy-z*sy,z1=x*sy+z*cy,y1=y;
+    let y2=y1*cx-z1*sx,z2=y1*sx+z1*cx;
+    const dist=500+z2;
+    if(dist<10)return{ok:false};
+    const sc=(700/dist)*cam.zm;
+    return{x:CX+x1*sc,y:CY+y2*sc,sc:sc,ok:true};
+  }
+
+  function resize(){
+    const rect=wrap.getBoundingClientRect();
+    W=Math.floor(rect.width);H=Math.floor(rect.height);
+    cvs.width=W;cvs.height=H;
+    CX=W/2;CY=H/2;
+  }
+  resize();
+  new ResizeObserver(resize).observe(wrap);
+
+  const legBox=document.getElementById('leg-box');
+
+  function addSection(title){
+    const h=document.createElement('div');
+    h.style.cssText='font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;margin:8px 0 4px 0;font-weight:600;font-family:system-ui,sans-serif;';
+    h.textContent=title;
+    legBox.appendChild(h);
+  }
+
+  function addItem(name,color,onclick){
+    const d=document.createElement('div');
+    d.style.cssText='display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;font-size:12px;color:#e2e8f0;transition:background 0.2s;font-family:system-ui,sans-serif;';
+    d.innerHTML=`<div style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;"></div><span>${name}</span>`;
+    d.onmouseenter=()=>d.style.background='rgba(148,163,184,0.15)';
+    d.onmouseleave=()=>d.style.background='transparent';
+    d.onclick=onclick;
+    legBox.appendChild(d);
+  }
+
+  addSection('Hệ Mặt Trời');
+  [sun,...planets,moon].forEach(p=>addItem(p.name,p.color,()=>showInfo(p)));
+
+  addSection('12 Cung Hoàng Đạo');
+  zod.forEach(z=>addItem(`${z.s} ${z.name}`,z.c,()=>showInfo(z)));
+
+  addSection('Nhị Thập Bát Tú');
+  lun.forEach(m=>addItem(m.n,m.c,()=>showInfo(m)));
+
+  function showInfo(obj){
+    sel=obj;infoPan.classList.add('show');
+    document.getElementById('info-dot').style.background=obj.color||obj.c||'#fff';
+    document.getElementById('info-name').textContent=obj.name||obj.n;
+    let html='';
+    if(obj.info)obj.info.forEach(([k,v])=>{html+=`<div><strong style="color:#e2e8f0;font-weight:500;">${k}:</strong> ${v}</div>`;});
+    if(obj.dt){html+=`<div><strong style="color:#e2e8f0;font-weight:500;">Thời gian:</strong> ${obj.dt}</div><div><strong style="color:#e2e8f0;font-weight:500;">Nguyên tố:</strong> <span style="display:inline-block;background:rgba(56,189,248,0.15);color:#38bdf8;padding:1px 7px;border-radius:4px;font-size:11px;">${obj.el}</span></div><div><strong style="color:#e2e8f0;font-weight:500;">Tính chất:</strong> ${obj.q}</div><div><strong style="color:#e2e8f0;font-weight:500;">Hành tinh cai quản:</strong> ${obj.ruler}</div><div><strong style="color:#e2e8f0;font-weight:500;">Đặc điểm:</strong> ${obj.tr}</div>`;}
+    if(obj.g){html+=`<div><strong style="color:#e2e8f0;font-weight:500;">Nhóm:</strong> <span style="display:inline-block;background:${obj.c}30;color:${obj.c};padding:1px 7px;border-radius:4px;font-size:11px;">${obj.g}</span></div><div><strong style="color:#e2e8f0;font-weight:500;">Sao chủ:</strong> ${obj.st}</div><div><strong style="color:#e2e8f0;font-weight:500;">Ý nghĩa:</strong> ${obj.mn}</div><div style="margin-top:6px;font-size:11px;color:#64748b;">Thuộc Tứ Tượng (${obj.g==='Thanh Long'?'Đông':obj.g==='Huyền Vũ'?'Bắc':obj.g==='Bạch Hổ'?'Tây':'Nam'} phương). Nhị Thập Bát Tú là 28 "quán xá" trời mà Mặt Trăng đi qua mỗi ngày.</div>`;}
+    if(obj.desc||obj.dsc)html+=`<div style="margin-top:8px;font-size:12px;color:#64748b;">${obj.desc||obj.dsc}</div>`;
+    document.getElementById('info-det').innerHTML=html;
+  }
+
+  function drawBg(){
+    const g=ctx.createRadialGradient(CX,CY,0,CX,CY,Math.max(W,H)*0.6);
+    g.addColorStop(0,'#0b1020');g.addColorStop(0.5,'#050810');g.addColorStop(1,'#000000');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  }
+  function drawStars(){
+    for(let i=0;i<200;i++){
+      const sx=((i*137.5+t*0.5)%W+W)%W;
+      const sy=((i*293.1+t*0.3)%H+H)%H;
+      const sz=(Math.sin(i*12.3+t*0.02)+1.2)*0.7;
+      const a=0.4+Math.sin(i*7.7+t*0.03)*0.3;
+      ctx.fillStyle=`rgba(255,255,255,${Math.max(0,a)})`;
+      ctx.beginPath();ctx.arc(sx,sy,sz*0.4,0,Math.PI*2);ctx.fill();
+    }
+  }
+  function drawZodiac(){
+    if(!showZ)return;
+    zod.forEach(z=>{
+      const a=(z.a+t*0.3)*Math.PI/180;
+      const p=proj(Math.cos(a)*520,0,Math.sin(a)*520);
+      if(!p.ok)return;
+      const s=3*p.sc;
+      ctx.fillStyle=z.c+'40';ctx.beginPath();ctx.arc(p.x,p.y,s,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=z.c;ctx.font=`bold ${Math.max(10,13*p.sc)}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(z.s,p.x,p.y-s-8*p.sc);
+      ctx.font=`${Math.max(9,10*p.sc)}px system-ui`;ctx.fillStyle=z.c+'dd';
+      ctx.fillText(z.name,p.x,p.y+s+10*p.sc);
+    });
+  }
+  function drawLunar(){
+    if(!showL)return;
+    lun.forEach(m=>{
+      const a=(m.a+t*0.2)*Math.PI/180;
+      const p=proj(Math.cos(a)*600,0,Math.sin(a)*600);
+      if(!p.ok)return;
+      const s=2.5*p.sc;
+      ctx.fillStyle=m.c+'35';ctx.beginPath();ctx.arc(p.x,p.y,s,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=m.c+'aa';ctx.font=`${Math.max(8,9*p.sc)}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(m.n,p.x,p.y+s+9*p.sc);
+    });
+  }
+  function drawOrbit(r){
+    ctx.strokeStyle='rgba(148,163,184,0.08)';ctx.lineWidth=1;ctx.beginPath();
+    for(let i=0;i<=80;i++){
+      const a=(i/80)*Math.PI*2;
+      const p=proj(Math.cos(a)*r,0,Math.sin(a)*r);
+      if(p.ok){if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
+    }
+    ctx.stroke();
+  }
+  function drawMoonOrbit(ex,ez){
+    ctx.strokeStyle='rgba(203,213,225,0.12)';ctx.lineWidth=1;ctx.beginPath();
+    for(let i=0;i<=40;i++){
+      const a=(i/40)*Math.PI*2;
+      const p=proj(ex+Math.cos(a)*moon.orb,0,ez+Math.sin(a)*moon.orb);
+      if(p.ok){if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}
+    }
+    ctx.stroke();
+  }
+  function drawSun(){
+    const p=proj(0,0,0);if(!p.ok)return;
+    const r=sun.r*p.sc;
+    const g=ctx.createRadialGradient(p.x,p.y,r*0.4,p.x,p.y,r*3);
+    g.addColorStop(0,'rgba(251,191,36,0.5)');g.addColorStop(0.5,'rgba(245,158,11,0.12)');g.addColorStop(1,'rgba(245,158,11,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,r*3,0,Math.PI*2);ctx.fill();
+    const gr=ctx.createRadialGradient(p.x-r*0.25,p.y-r*0.25,r*0.1,p.x,p.y,r);
+    gr.addColorStop(0,'#fef3c7');gr.addColorStop(0.4,'#fbbf24');gr.addColorStop(1,'#d97706');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();
+    if(sel===sun){ctx.strokeStyle='#38bdf8';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(p.x,p.y,r+8,0,Math.PI*2);ctx.stroke();}
+    window._sunHit={x:p.x,y:p.y,r:r*2.2,obj:sun};
+  }
+  function drawPlanet(pl,angle){
+    const ox=Math.cos(angle)*pl.orb,oz=Math.sin(angle)*pl.orb;
+    const p=proj(ox,0,oz);if(!p.ok)return null;
+    const r=Math.max(pl.r*p.sc,2);
+    const g=ctx.createRadialGradient(p.x,p.y,r*0.3,p.x,p.y,r*2.5);
+    g.addColorStop(0,pl.color+'35');g.addColorStop(1,pl.color+'00');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,r*2.5,0,Math.PI*2);ctx.fill();
+    const n=parseInt(pl.color.slice(1),16);
+    const lr=`rgb(${Math.min(255,(n>>16)+55)},${Math.min(255,((n>>8)&0xFF)+55)},${Math.min(255,(n&0xFF)+55)})`;
+    const dr=`rgb(${Math.max(0,(n>>16)-45)},${Math.max(0,((n>>8)&0xFF)-45)},${Math.max(0,(n&0xFF)-45)})`;
+    const gr=ctx.createRadialGradient(p.x-r*0.25,p.y-r*0.25,r*0.1,p.x,p.y,r);
+    gr.addColorStop(0,lr);gr.addColorStop(0.5,pl.color);gr.addColorStop(1,dr);
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();
+    if(pl.ring){ctx.save();ctx.strokeStyle='rgba(252,211,77,0.5)';ctx.lineWidth=r*0.4;ctx.beginPath();ctx.ellipse(p.x,p.y,r*2.3,r*0.6,Math.PI*0.1,0,Math.PI*2);ctx.stroke();ctx.restore();}
+    if(sel===pl){ctx.strokeStyle='#38bdf8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,r+7,0,Math.PI*2);ctx.stroke();}
+    return{x:p.x,y:p.y,r:r*2.2,obj:pl,ox:ox,oz:oz};
+  }
+  function drawMoon(ex,ez){
+    const a=t*moon.spd*0.05;
+    const mx=ex+Math.cos(a)*moon.orb,mz=ez+Math.sin(a)*moon.orb;
+    const p=proj(mx,0,mz);if(!p.ok)return null;
+    const r=Math.max(moon.r*p.sc,1.5);
+    const g=ctx.createRadialGradient(p.x,p.y,r*0.3,p.x,p.y,r*2);
+    g.addColorStop(0,moon.color+'30');g.addColorStop(1,moon.color+'00');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,r*2,0,Math.PI*2);ctx.fill();
+    const gr=ctx.createRadialGradient(p.x-r*0.25,p.y-r*0.25,r*0.1,p.x,p.y,r);
+    gr.addColorStop(0,'#f1f5f9');gr.addColorStop(0.5,'#cbd5e1');gr.addColorStop(1,'#64748b');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();
+    if(sel===moon){ctx.strokeStyle='#38bdf8';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,r+5,0,Math.PI*2);ctx.stroke();}
+    return{x:p.x,y:p.y,r:r*2.2,obj:moon};
+  }
+
+  function loop(){
+    cam.rx+=(cam.trx-cam.rx)*0.08;
+    cam.ry+=(cam.try-cam.ry)*0.08;
+    cam.zm+=(cam.tzm-cam.zm)*0.08;
+    ctx.clearRect(0,0,W,H);
+    drawBg();drawStars();drawZodiac();drawLunar();
+    planets.forEach(p=>drawOrbit(p.orb));
+    drawSun();
+    const hits=[];let earthPos=null;
+    planets.forEach(p=>{
+      const a=t*p.spd*0.05+p.orb*0.01;
+      const h=drawPlanet(p,a);
+      if(h){hits.push(h);if(p.name==='Trái Đất')earthPos={x:h.ox,z:h.oz};}
+    });
+    if(earthPos){drawMoonOrbit(earthPos.x,earthPos.z);const mh=drawMoon(earthPos.x,earthPos.z);if(mh)hits.push(mh);}
+    window._hits=hits;
+    t+=spd;
+    requestAnimationFrame(loop);
+  }
+
+  cvs.addEventListener('mousedown',e=>{drag=true;ds.x=e.clientX;ds.y=e.clientY;rs.x=cam.trx;rs.y=cam.try;cvs.style.cursor='grabbing';});
+  window.addEventListener('mousemove',e=>{
+    const rect=cvs.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
+    if(drag&&cam.mode3d){cam.try=rs.y+(e.clientX-ds.x)*0.01;cam.trx=Math.max(0.05,Math.min(1.4,rs.x+(e.clientY-ds.y)*0.01));}
+    let hov=false;
+    if(window._sunHit){const h=window._sunHit,dx=mx-h.x,dy=my-h.y;if(dx*dx+dy*dy<h.r*h.r)hov=true;}
+    if(window._hits){window._hits.forEach(h=>{const dx=mx-h.x,dy=my-h.y;if(dx*dx+dy*dy<h.r*h.r)hov=true;});}
+    cvs.style.cursor=drag?'grabbing':(hov?'pointer':(cam.mode3d?'grab':'default'));
+  });
+  window.addEventListener('mouseup',()=>{drag=false;cvs.style.cursor=cam.mode3d?'grab':'default';});
+  cvs.addEventListener('wheel',e=>{e.preventDefault();const d=e.deltaY>0?0.9:1.1;cam.tzm=Math.max(0.3,Math.min(3,cam.tzm*d));updateZoomLabel();},{passive:false});
+
+  cvs.addEventListener('click',e=>{
+    if(drag)return;
+    const rect=cvs.getBoundingClientRect(),mx=e.clientX-rect.left,my=e.clientY-rect.top;
+    let clicked=false;
+    if(showZ){zod.forEach(z=>{const a=(z.a+t*0.3)*Math.PI/180;const p=proj(Math.cos(a)*520,0,Math.sin(a)*520);if(p.ok){const dx=mx-p.x,dy=my-p.y;if(dx*dx+dy*dy<900*p.sc*p.sc){showInfo(z);clicked=true;}}});}
+    if(!clicked&&showL){lun.forEach(m=>{const a=(m.a+t*0.2)*Math.PI/180;const p=proj(Math.cos(a)*600,0,Math.sin(a)*600);if(p.ok){const dx=mx-p.x,dy=my-p.y;if(dx*dx+dy*dy<400*p.sc*p.sc){showInfo(m);clicked=true;}}});}
+    if(!clicked&&window._sunHit){const h=window._sunHit,dx=mx-h.x,dy=my-h.y;if(dx*dx+dy*dy<h.r*h.r){showInfo(h.obj);clicked=true;}}
+    if(!clicked&&window._hits){window._hits.forEach(h=>{const dx=mx-h.x,dy=my-h.y;if(dx*dx+dy*dy<h.r*h.r){showInfo(h.obj);clicked=true;}});}
+    if(!clicked){infoPan.classList.remove('show');sel=null;}
+  });
+
+  let tsd=0,tsz=1;
+  cvs.addEventListener('touchstart',e=>{if(e.touches.length===1){drag=true;ds.x=e.touches[0].clientX;ds.y=e.touches[0].clientY;rs.x=cam.trx;rs.y=cam.try;}else if(e.touches.length===2){tsd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);tsz=cam.tzm;}},{passive:true});
+  cvs.addEventListener('touchmove',e=>{e.preventDefault();if(e.touches.length===1&&drag&&cam.mode3d){cam.try=rs.y+(e.touches[0].clientX-ds.x)*0.01;cam.trx=Math.max(0.05,Math.min(1.4,rs.x+(e.touches[0].clientY-ds.y)*0.01));}else if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);cam.tzm=Math.max(0.3,Math.min(3,tsz*(d/tsd)));updateZoomLabel();}},{passive:false});
+  cvs.addEventListener('touchend',()=>drag=false);
+
+  /* Nút +/- Tốc độ */
+  function updateSpdLabel(){document.getElementById('lbl-spd').textContent=spd.toFixed(1)+'x';}
+  document.getElementById('btn-spd-dn').addEventListener('click',()=>{spd=Math.max(0,Math.round((spd-0.5)*10)/10);updateSpdLabel();});
+  document.getElementById('btn-spd-up').addEventListener('click',()=>{spd=Math.min(5,Math.round((spd+0.5)*10)/10);updateSpdLabel();});
+
+  /* Nút +/- Zoom */
+  function updateZoomLabel(){document.getElementById('lbl-zoom').textContent=cam.tzm.toFixed(1)+'x';}
+  document.getElementById('btn-zoom-dn').addEventListener('click',()=>{cam.tzm=Math.max(0.3,Math.round((cam.tzm-0.2)*10)/10);updateZoomLabel();});
+  document.getElementById('btn-zoom-up').addEventListener('click',()=>{cam.tzm=Math.min(3,Math.round((cam.tzm+0.2)*10)/10);updateZoomLabel();});
+
+  /* Góc nhìn */
+  document.getElementById('btn-3d').addEventListener('click',function(){cam.mode3d=true;cam.trx=0.6;cam.try=0.3;this.classList.add('on');document.getElementById('btn-top').classList.remove('on');cvs.style.cursor='grab';});
+  document.getElementById('btn-top').addEventListener('click',function(){cam.mode3d=false;this.classList.add('on');document.getElementById('btn-3d').classList.remove('on');cvs.style.cursor='default';});
+
+  /* Reset */
+  document.getElementById('btn-rst').addEventListener('click',()=>{cam.trx=0.6;cam.try=0.3;cam.tzm=1;spd=1;updateZoomLabel();updateSpdLabel();document.getElementById('btn-3d').click();});
+
+  /* Toggle Zodiac / Lunar */
+  document.getElementById('chk-zod').addEventListener('change',e=>showZ=e.target.checked);
+  document.getElementById('chk-lun').addEventListener('change',e=>showL=e.target.checked);
+
+  /* Toggle Legend Panel */
+  let legOpen=false;
+  legToggle.addEventListener('click',()=>{
+    legOpen=!legOpen;
+    if(legOpen){legPanel.classList.remove('closed');legToggle.textContent='◀';}
+    else{legPanel.classList.add('closed');legToggle.textContent='▶';}
+  });
+
+  loop();
+})();
+</script>
+</body>
+</html>
